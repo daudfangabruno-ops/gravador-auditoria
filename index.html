@@ -263,6 +263,7 @@ async function render(){
   $('#net').textContent = navigator.onLine ? 'online' : 'offline';
   $('#net').classList.toggle('off', !navigator.onLine);
   if (db){ try{ cache = await idb.all(); }catch(e){} }
+  $('#syncNow').textContent = cfg.webhook ? (syncing ? 'Enviando...' : 'Enviar agora') : 'Configurar envio';
   const st = $('#status');
   if (!cache.length){ st.textContent = 'Fila vazia. Nada pendente neste aparelho.'; st.className = ''; }
   else { st.textContent = cache.length + (cache.length > 1 ? ' gravações pendentes' : ' gravação pendente') + (cfg.webhook ? (navigator.onLine ? ', enviando...' : ', aguardando internet') : ' (modo teste)'); st.className = 'p'; }
@@ -295,7 +296,11 @@ $('#list').onclick = async e => {
     else { b.dataset.sure = '1'; b.textContent = 'Confirmar exclusão'; }
   }
 };
-$('#syncNow').onclick = sync;
+$('#syncNow').onclick = () => {
+  if (!cfg.webhook) return openCfg('Informe o endereço de envio para tirar do modo teste.');
+  if (!navigator.onLine){ $('#status').textContent = 'Sem internet. As gravações sobem sozinhas quando a conexão voltar.'; return; }
+  sync();
+};
 window.addEventListener('online', sync);
 window.addEventListener('offline', render);
 setInterval(sync, 60000);

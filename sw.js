@@ -1,5 +1,5 @@
 // Guarda a tela do app para abrir mesmo sem internet
-const C = 'gravador-v1';
+const C = 'gravador-v2';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', e => {

@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#14213d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<title>Gravador QualiBest</title>
+<style>
+:root{--bg:#f3f1ec;--ink:#14213d;--muted:#5b6478;--card:#fff;--line:#d9d5cc;--rec:#d62828;--ok:#2a7a4b;--warn:#b26b00}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{display:flex;align-items:center;gap:10px;padding:14px 18px;background:var(--ink);color:#fff}
+header h1{font-size:18px;margin:0;flex:1}
+.pill{font-size:13px;padding:4px 10px;border-radius:99px;background:#ffffff22}
+.pill.off{background:var(--warn)}
+.gear{background:none;border:0;color:#fff;font-size:24px;width:44px;height:44px;cursor:pointer}
+main{max-width:640px;margin:0 auto;padding:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+label{display:block;font-weight:600;margin-bottom:6px}
+input[type=text],input[type=url]{width:100%;font-size:20px;padding:12px;border:2px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+input:focus{outline:none;border-color:var(--ink)}
+#who{font-size:14px;color:var(--muted);margin:8px 0 0}
+#timer{font-size:56px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;margin:14px 0 6px}
+#meter{height:10px;background:#eee;border-radius:5px;overflow:hidden;margin-bottom:16px}
+#meter i{display:block;height:100%;width:0;background:var(--ok);transition:width .08s}
+#btn{width:100%;height:84px;font-size:24px;font-weight:700;border:0;border-radius:14px;color:#fff;background:var(--rec);cursor:pointer}
+#btn.stop{background:var(--ink)}
+#msg{min-height:24px;margin:10px 0 0;color:var(--rec);font-size:15px;text-align:center}
+.banner{background:#fff4d6;border:1px solid #f0d58a;border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:16px}
+h2{font-size:17px;margin:0 0 10px;display:flex;justify-content:space-between}
+ul{list-style:none;margin:0;padding:0}
+li{border-top:1px solid var(--line);padding:10px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+li .n{flex:1 1 220px;font-size:14px;word-break:break-all}
+li .s{font-size:13px;color:var(--muted)}
+.tag{font-size:12px;padding:2px 8px;border-radius:99px;background:#eee}
+.tag.p{background:#fff1cc}.tag.e{background:#dff3e6;color:var(--ok)}.tag.x{background:#fde0e0;color:var(--rec)}
+.sm{font-size:14px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer;min-height:40px}
+#status{font-size:15px;font-weight:600;padding:10px 12px;border-radius:10px;background:#dff3e6;color:var(--ok);margin-bottom:10px}
+#status.p{background:#fff1cc;color:var(--warn)}
+dialog{border:0;border-radius:14px;padding:20px;width:min(92vw,480px)}
+dialog::backdrop{background:#0008}
+dialog .f{margin-bottom:14px}
+.row{display:flex;gap:10px;justify-content:flex-end}
+.prim{background:var(--ink);color:#fff;border:0}
+audio{width:100%}
+</style>
+</head>
+<body>
+<header>
+  <h1>Gravador de auditoria</h1>
+  <span id="net" class="pill">online</span>
+  <button class="gear" id="openCfg" aria-label="Configurações">⚙</button>
+</header>
+<main>
+  <div id="testBanner" class="banner" hidden>Modo teste: sem endereço de envio configurado, as gravações ficam só neste aparelho.</div>
+
+  <section class="card">
+    <label for="iid">ID da entrevista</label>
+    <input id="iid" type="text" inputmode="numeric" autocomplete="off" placeholder="Ex.: 1042">
+    <p id="who"></p>
+    <div id="timer">00:00</div>
+    <div id="meter"><i></i></div>
+    <button id="btn">Gravar</button>
+    <p id="msg"></p>
+  </section>
+
+  <section class="card">
+    <div id="status">Fila vazia</div>
+    <h2>Gravações neste aparelho <button class="sm" id="syncNow">Enviar agora</button></h2>
+    <ul id="list"></ul>
+    <h2 style="margin-top:16px">Enviadas hoje</h2>
+    <ul id="sent"></ul>
+  </section>
+</main>
+
+<dialog id="cfg">
+  <form id="cfgForm">
+    <h2>Configurações</h2>
+    <div class="f"><label for="cProj">Projeto</label><input id="cProj" type="text" required></div>
+    <div class="f"><label for="cPesq">Pesquisador</label><input id="cPesq" type="text" required></div>
+    <div class="f"><label for="cHook">Endereço de envio (webhook)</label><input id="cHook" type="url" placeholder="https://...n8n.../webhook/gravacoes"></div>
+    <div class="f"><label><input id="cGeo" type="checkbox"> Registrar localização no início da gravação</label></div>
+    <div class="row"><button type="button" class="sm" id="cCancel">Cancelar</button><button class="sm prim">Salvar</button></div>
+  </form>
+</dialog>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const ls = {
+  get(k, d){ try{ const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+};
+
+/* ---------- Configuração (aceita parâmetros no link para pré configurar o tablet) ---------- */
+let cfg = Object.assign({projeto:'', pesquisador:'', webhook:'', geo:false}, ls.get('cfg', {}));
+const qp = new URLSearchParams(location.search);
+['projeto','pesquisador','webhook'].forEach(k => { if (qp.get(k)) cfg[k] = qp.get(k); });
+if (qp.has('geo')) cfg.geo = qp.get('geo') === '1';
+ls.set('cfg', cfg);
+if (location.search) history.replaceState(null, '', location.pathname);
+
+function paintCfg(){
+  $('#who').textContent = (cfg.projeto || 'sem projeto') + ' · ' + (cfg.pesquisador || 'sem pesquisador');
+  $('#testBanner').hidden = !!cfg.webhook;
+}
+function openCfg(note){
+  $('#cProj').value = cfg.projeto; $('#cPesq').value = cfg.pesquisador;
+  $('#cHook').value = cfg.webhook; $('#cGeo').checked = cfg.geo;
+  if (note) say(note);
+  $('#cfg').showModal();
+}
+$('#openCfg').onclick = () => { if (!recorder) openCfg(); };
+$('#cCancel').onclick = () => $('#cfg').close();
+$('#cfgForm').onsubmit = e => {
+  e.preventDefault();
+  cfg = {projeto:$('#cProj').value.trim(), pesquisador:$('#cPesq').value.trim(), webhook:$('#cHook').value.trim(), geo:$('#cGeo').checked};
+  ls.set('cfg', cfg); paintCfg(); $('#cfg').close(); say(''); sync();
+};
+
+/* ---------- IndexedDB: fila local de gravações ---------- */
+let db = null;
+const openDB = () => new Promise((res, rej) => {
+  const r = indexedDB.open('gravador', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('recs', {keyPath:'key'});
+  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+});
+const req = (mode, fn) => new Promise((res, rej) => {
+  const r = fn(db.transaction('recs', mode).objectStore('recs'));
+  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+});
+const idb = {
+  put: rec => req('readwrite', s => s.put(rec)),
+  all: () => req('readonly', s => s.getAll()),
+  del: key => req('readwrite', s => s.delete(key))
+};
+
+/* ---------- Gravação ---------- */
+let recorder = null, chunks = [], stream = null, t0 = 0, tick = null, meta = null, wake = null, actx = null, raf = null;
+const say = t => $('#msg').textContent = t;
+const pad = n => String(n).padStart(2, '0');
+const slug = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,'').slice(0, 40) || 'x';
+const fmtDur = s => pad(Math.floor(s/60)) + ':' + pad(s%60);
+
+function pickMime(){
+  for (const m of ['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4','audio/webm'])
+    if (window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return m;
+  return '';
+}
+async function lockScreen(){ try{ wake = await navigator.wakeLock.request('screen'); }catch(e){} }
+document.addEventListener('visibilitychange', () => { if (recorder && document.visibilityState === 'visible') lockScreen(); });
+
+function getGeo(){
+  return new Promise(res => {
+    if (!navigator.geolocation) return res(null);
+    navigator.geolocation.getCurrentPosition(
+      p => res({lat:+p.coords.latitude.toFixed(5), lon:+p.coords.longitude.toFixed(5), precisao_m:Math.round(p.coords.accuracy)}),
+      () => res(null), {timeout:10000, maximumAge:60000});
+  });
+}
+
+function startMeter(){
+  try{
+    actx = new (window.AudioContext || window.webkitAudioContext)();
+    const an = actx.createAnalyser(); an.fftSize = 512;
+    actx.createMediaStreamSource(stream).connect(an);
+    const buf = new Uint8Array(an.fftSize);
+    const loop = () => {
+      an.getByteTimeDomainData(buf);
+      let peak = 0; for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
+      $('#meter i').style.width = Math.min(100, peak / 128 * 220) + '%';
+      raf = requestAnimationFrame(loop);
+    };
+    loop();
+  }catch(e){}
+}
+
+async function start(){
+  const id = $('#iid').value.trim();
+  if (!cfg.projeto || !cfg.pesquisador) return openCfg('Preencha projeto e pesquisador antes de gravar.');
+  if (!id){ say('Digite o ID da entrevista antes de gravar.'); return $('#iid').focus(); }
+  if (!window.MediaRecorder) return say('Este navegador não grava áudio. Use o Chrome atualizado.');
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({audio:{channelCount:1, echoCancellation:true, noiseSuppression:true}});
+  }catch(e){ return say('Sem acesso ao microfone. Libere a permissão do navegador e tente de novo.'); }
+  const mime = pickMime();
+  recorder = new MediaRecorder(stream, Object.assign({audioBitsPerSecond:24000}, mime ? {mimeType:mime} : {}));
+  chunks = [];
+  recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  recorder.onstop = finish;
+  t0 = Date.now();
+  meta = {id, projeto:cfg.projeto, pesquisador:cfg.pesquisador, inicio:new Date(t0).toISOString(), mime:recorder.mimeType || mime, geo:null};
+  if (cfg.geo){ const m = meta; getGeo().then(g => { m.geo = g; }); }
+  recorder.start(5000);
+  lockScreen(); startMeter();
+  $('#iid').disabled = true; $('#btn').textContent = 'Parar'; $('#btn').classList.add('stop'); say('');
+  tick = setInterval(() => $('#timer').textContent = fmtDur(Math.floor((Date.now() - t0)/1000)), 500);
+}
+
+function stop(){ if (recorder && recorder.state !== 'inactive') recorder.stop(); }
+
+async function finish(){
+  const fim = Date.now(), m = meta;
+  clearInterval(tick); cancelAnimationFrame(raf);
+  try{ actx && actx.close(); }catch(e){}
+  stream.getTracks().forEach(t => t.stop());
+  try{ wake && wake.release(); }catch(e){}
+  recorder = null; meta = null;
+  const type = (m.mime || 'audio/webm').split(';')[0];
+  const ext = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm';
+  const d = new Date(t0);
+  const stamp = d.getFullYear() + pad(d.getMonth()+1) + pad(d.getDate()) + '_' + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds());
+  const key = [slug(m.projeto), slug(m.id), slug(m.pesquisador), stamp].join('_') + '.' + ext;
+  const blob = new Blob(chunks, {type});
+  chunks = [];
+  try{
+    await idb.put(Object.assign({}, m, {key, fim:new Date(fim).toISOString(), duracao_s:Math.round((fim - t0)/1000), bytes:blob.size, blob, tentativas:0, erro:''}));
+    say('');
+  }catch(e){ say('Erro ao salvar a gravação no aparelho: ' + e.message); }
+  $('#iid').value = ''; $('#iid').disabled = false;
+  $('#btn').textContent = 'Gravar'; $('#btn').classList.remove('stop');
+  $('#timer').textContent = '00:00'; $('#meter i').style.width = '0';
+  render(); sync();
+}
+
+$('#btn').onclick = () => recorder ? stop() : start();
+window.addEventListener('beforeunload', e => { if (recorder){ e.preventDefault(); e.returnValue = ''; } });
+
+/* ---------- Envio: webhook do n8n, depois apaga do aparelho ---------- */
+let syncing = false;
+async function sync(){
+  if (syncing || !db || !navigator.onLine || !cfg.webhook) return render();
+  syncing = true;
+  try{
+    const items = await idb.all();
+    for (const r of items){
+      try{
+        const fd = new FormData();
+        fd.append('arquivo', r.blob, r.key);
+        fd.append('nome_arquivo', r.key);
+        for (const k of ['id','projeto','pesquisador','inicio','fim','duracao_s','bytes']) fd.append(k, String(r[k]));
+        if (r.geo) fd.append('geo', JSON.stringify(r.geo));
+        const resp = await fetch(cfg.webhook, {method:'POST', body:fd});
+        if (!resp.ok) throw new Error('servidor respondeu ' + resp.status);
+        await idb.del(r.key);
+        const log = ls.get('enviados', []).filter(x => x.dia === new Date().toDateString());
+        log.unshift({key:r.key, duracao_s:r.duracao_s, hora:new Date().toLocaleTimeString('pt-BR'), dia:new Date().toDateString()});
+        ls.set('enviados', log.slice(0, 100));
+      }catch(e){
+        r.tentativas = (r.tentativas || 0) + 1; r.erro = e.message || String(e);
+        await idb.put(r);
+      }
+    }
+  } finally { syncing = false; render(); }
+}
+
+/* ---------- Tela ---------- */
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let cache = [];
+async function render(){
+  $('#net').textContent = navigator.onLine ? 'online' : 'offline';
+  $('#net').classList.toggle('off', !navigator.onLine);
+  if (db){ try{ cache = await idb.all(); }catch(e){} }
+  const st = $('#status');
+  if (!cache.length){ st.textContent = 'Fila vazia. Nada pendente neste aparelho.'; st.className = ''; }
+  else { st.textContent = cache.length + (cache.length > 1 ? ' gravações pendentes' : ' gravação pendente') + (cfg.webhook ? (navigator.onLine ? ', enviando...' : ', aguardando internet') : ' (modo teste)'); st.className = 'p'; }
+  $('#list').innerHTML = cache.map((r, i) => `
+    <li>
+      <span class="n">${esc(r.key)}<br><span class="s">${fmtDur(r.duracao_s)} · ${(r.bytes/1048576).toFixed(1)} MB${r.erro ? ' · falha: ' + esc(r.erro) : ''}</span></span>
+      <span class="tag ${r.erro ? 'x' : 'p'}">${r.erro ? 'nova tentativa em breve' : 'pendente'}</span>
+      <button class="sm" data-play="${i}">Ouvir</button>
+      ${cfg.webhook ? '' : `<button class="sm" data-dl="${i}">Baixar</button><button class="sm" data-del="${i}">Excluir</button>`}
+      <div data-slot="${i}" style="flex-basis:100%"></div>
+    </li>`).join('');
+  const sent = ls.get('enviados', []).filter(x => x.dia === new Date().toDateString());
+  $('#sent').innerHTML = sent.length ? sent.map(x => `<li><span class="n">${esc(x.key)}<br><span class="s">${fmtDur(x.duracao_s)} · enviada às ${esc(x.hora)}</span></span><span class="tag e">enviada</span></li>`).join('') : '<li class="s">Nenhuma ainda.</li>';
+}
+
+$('#list').onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.play !== undefined){
+    const r = cache[+b.dataset.play];
+    const slot = document.querySelector(`[data-slot="${b.dataset.play}"]`);
+    slot.innerHTML = ''; const a = document.createElement('audio');
+    a.controls = true; a.src = URL.createObjectURL(r.blob); slot.appendChild(a); a.play().catch(() => {});
+  }
+  if (b.dataset.dl !== undefined){
+    const r = cache[+b.dataset.dl]; const a = document.createElement('a');
+    a.href = URL.createObjectURL(r.blob); a.download = r.key; a.click();
+  }
+  if (b.dataset.del !== undefined){
+    if (b.dataset.sure){ await idb.del(cache[+b.dataset.del].key); render(); }
+    else { b.dataset.sure = '1'; b.textContent = 'Confirmar exclusão'; }
+  }
+};
+$('#syncNow').onclick = sync;
+window.addEventListener('online', sync);
+window.addEventListener('offline', render);
+setInterval(sync, 60000);
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+paintCfg();
+openDB().then(d => { db = d; sync(); }).catch(() => say('Este navegador não permite guardar gravações. Use o Chrome atualizado.'));
+}
+</script>
+</body>
+</html>
